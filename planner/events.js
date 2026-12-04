@@ -1132,6 +1132,7 @@ window.PlannerApp = window.PlannerApp || {};
         bindModalCloseHandlers();
         if (app.bindEraEvents) app.bindEraEvents();
         if (app.bindRoadOptEvents) app.bindRoadOptEvents();
+        if (app.bindPdfEvents) app.bindPdfEvents();
 
         dom.informationBtn.addEventListener('click', () => {
             openModal(document.querySelector('#information'));
