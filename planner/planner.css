@@ -1019,6 +1019,8 @@ button, .btn, .content input {
     white-space: nowrap;
 }
 .road-check.hidden { display: none; }
+.opt-move-all { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.opt-move-all input { margin: 0; }
 .road-check.ok { color: #66c440; }
 .road-check.bad { color: #ff6b6b; }
 

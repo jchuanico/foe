@@ -83,6 +83,25 @@ const tests = {
         assert.ok(chk.roadTiles < before.roadTiles);
     },
 
+    async 'full re-layout can move the town hall and every building'() {
+        // town hall jammed in a corner with a wasteful current layout
+        const input = {
+            areas: [{ x: 0, y: 0, width: 20, length: 20 }],
+            buildings: [{ key: 'th', type: 'main_building', width: 4, height: 4, streetReq: 0, x: 0, y: 0, locked: false }],
+            streets: []
+        };
+        for (let i = 0; i < 4; i++) input.buildings.push({ key: 'h' + i, width: 3, height: 3, streetReq: 1, x: 4 + 3 * i, y: 0 });
+        for (let x = 0; x < 20; x++) input.streets.push({ x, y: 4, size: 1 });
+        for (let i = 0; i < 12; i++) input.buildings.push({ key: 'n' + i, width: 3, height: 3, streetReq: 1 });
+        const res = await Opt.optimize(input, { timeLimitMs: 1500, seed: 4, start: 'scratch' });
+        const chk = Opt.check(apply(input, res));
+        assert.ok(chk.ok, JSON.stringify(chk));
+        assert.deepStrictEqual(res.unplaced, []);
+        assert.strictEqual(res.stats.start, 'scratch');
+        const th = res.buildings.find(b => b.key === 'th');
+        assert.ok(th.x !== 0 || th.y !== 0, 'town hall stayed in the corner');
+    },
+
     async 'abort signal stops early'() {
         const input = {
             areas: [{ x: 0, y: 0, width: 30, length: 30 }],

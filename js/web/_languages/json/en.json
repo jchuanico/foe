@@ -1978,6 +1978,8 @@
   "XPlan.Optimize.Disconnected": "Not connected to town hall",
   "XPlan.Optimize.Failed": "Optimizing failed",
   "XPlan.Optimize.Keep": "Keep",
+  "XPlan.Optimize.MoveAll": "Move everything",
+  "XPlan.Optimize.MoveAllTitle": "On: build a fresh layout and move every building, the town hall included. Off: start from the current layout and move only what saves roads.",
   "XPlan.Optimize.Missing": "{0} is missing from the result",
   "XPlan.Optimize.MovedLocked": "{0} was moved but must stay put",
   "XPlan.Optimize.NewlyCut": "Cut off by the new layout",

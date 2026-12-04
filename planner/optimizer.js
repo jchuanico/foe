@@ -12,12 +12,16 @@
  *   input = {
  *     areas:     [{x, y, width, length}],                       unlocked areas (planner mapData)
  *     buildings: [{key, metaId, type, width, height, streetReq: 0|1|2, x, y, locked}],
- *                type 'main_building' is the town hall and is always locked.
+ *                type 'main_building' is the town hall; it stays put unless sent with locked: false.
  *                x/y null or undefined means "not on the map yet": the optimizer tries to place it.
  *     streets:   [{x, y, size: 1|2}]                            current roads, size 2 = two-lane 2x2
  *   }
  *   options = { timeLimitMs = 10000, onProgress(fraction), signal: AbortSignal, seed,
  *               start: 'best' | 'current' | 'scratch' }
+ *             start 'scratch' is a full re-layout: every unlocked building is placed afresh,
+ *             and the town hall too when it is sent with locked: false (it then tries its
+ *             current spot and spots near the middle of the map). The current layout is
+ *             only kept if every fresh layout leaves more buildings off the map.
  *   result  = { buildings: [{key, x, y}], unplaced: [key], disconnected: [key], streets: [{x, y, size}],
  *               (disconnected: on the map but no road reaches them, e.g. a locked building walled in)
  *               stats: { roadTilesBefore, roadTilesAfter, unplacedBefore, iterations, start } }
@@ -91,7 +95,7 @@
                 w: Math.max(1, num(b.width) ?? 1),
                 h: Math.max(1, num(b.height ?? b.length) ?? 1),
                 req: Math.max(0, Math.min(2, num(b.streetReq) ?? 0)),
-                locked: isTH || !!b.locked,
+                locked: isTH ? b.locked !== false : !!b.locked,
                 isTH,
                 x0: x === null ? null : x - minX,
                 y0: y === null ? null : y - minY
@@ -611,12 +615,33 @@
         return { S, before };
     }
 
-    function scratchLayout(P, prm) {
+    // Town hall spot for a from-scratch layout: its current spot, the free spot nearest
+    // the middle of the unlocked area, or a random one among the spots near the middle.
+    function townHallSpot(P, S, prm, attempt) {
+        const th = P.th;
+        if (th.locked || attempt === 0) return { x: th.x0, y: th.y0 };
+        let sx = 0, sy = 0, c = 0;
+        for (let i = 0; i < P.base.length; i++) if (P.base[i] === FREE) { const x = i % P.W; sx += x; sy += (i - x) / P.W; c++; }
+        const cx = sx / c - th.w / 2, cy = sy / c - th.h / 2;
+        const spots = [];
+        for (let y = 0; y + th.h <= P.H; y++) {
+            for (let x = 0; x + th.w <= P.W; x++) {
+                if (rectIsFree(S, x, y, th.w, th.h)) spots.push([(x - cx) * (x - cx) + (y - cy) * (y - cy), x, y]);
+            }
+        }
+        if (!spots.length) return { x: th.x0, y: th.y0 };
+        spots.sort((a, b) => a[0] - b[0]);
+        const k = attempt === 1 ? 0 : Math.floor(prm.rng() * Math.min(spots.length, 40));
+        return { x: spots[k][1], y: spots[k][2] };
+    }
+
+    function scratchLayout(P, prm, attempt) {
         const S = new State(P);
-        placeBuilding(S, P.th, P.th.x0, P.th.y0);
         for (const b of P.buildings) {
             if (b.locked && !b.isTH && b.x0 !== null && rectIsFree(S, b.x0, b.y0, b.w, b.h)) placeBuilding(S, b, b.x0, b.y0);
         }
+        const spot = townHallSpot(P, S, prm, attempt || 0);
+        placeBuilding(S, P.th, spot.x, spot.y);
         insertAll(S, P.buildings.filter(b => !b.isTH), prm);
         prune(S, prm);
         insertAll(S, P.buildings.filter(b => !S.placed[b.i]), prm);
@@ -629,7 +654,7 @@
         const P = S.P, rng = prm.rng, W = P.W;
         // centre on a random placed building or road tile
         let cx, cy;
-        const movable = P.buildings.filter(b => S.placed[b.i] && !b.locked);
+        const movable = P.buildings.filter(b => S.placed[b.i] && !b.locked && !b.isTH);
         if (movable.length && rng() < 0.6) {
             const b = movable[Math.floor(rng() * movable.length)];
             cx = S.px[b.i] + (b.w >> 1); cy = S.py[b.i] + (b.h >> 1);
@@ -649,7 +674,7 @@
                 if (v === ROAD1 || v === ROAD2) removeRoadAt(S, i);
                 else if (v === BUILD) {
                     const b = P.buildings[S.owner[i]];
-                    if (!b.locked) { removeBuilding(S, b); removed.add(b); }
+                    if (!b.locked && !b.isTH) { removeBuilding(S, b); removed.add(b); }
                 }
             }
         }
@@ -712,14 +737,19 @@
         // start layouts
         const cur = currentLayout(P, mkPrm());
         const before = cur.before;
-        let start = { S: cur.S, ev: evaluate(cur.S), from: 'current' };
+        const curEv = evaluate(cur.S);
+        let start = { S: cur.S, ev: curEv, from: 'current' };
         if (startMode !== 'current') {
-            const tries = startMode === 'scratch' ? 6 : 3;
-            for (let k = 0; k < tries && !stopped(); k++) {
-                const S = scratchLayout(P, mkPrm());
+            const tries = startMode === 'scratch' ? 8 : 3;
+            const budget = timeLimit * (startMode === 'scratch' ? 0.35 : 0.2);
+            for (let k = 0; k < tries && !stopped() && (k < 2 || elapsed() < budget); k++) {
+                const S = scratchLayout(P, mkPrm(), k);
                 const ev = evaluate(S);
-                if (startMode === 'scratch' && start.from === 'current') start = { S, ev, from: 'scratch' };
-                else if (ev.cost < start.ev.cost) start = { S, ev, from: 'scratch' };
+                // a full re-layout ignores the current layout unless every fresh one leaves more buildings out
+                const better = startMode === 'scratch'
+                    ? (start.from === 'current' ? ev.unmet <= curEv.unmet : ev.cost < start.ev.cost)
+                    : ev.cost < start.ev.cost;
+                if (better) start = { S, ev, from: 'scratch' };
                 onProgress(Math.min(0.99, elapsed() / timeLimit));
                 await tick();
             }

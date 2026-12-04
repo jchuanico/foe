@@ -21,8 +21,15 @@ window.PlannerApp = window.PlannerApp || {};
         modal: document.querySelector('#optimizeModal'),
         summary: document.querySelector('#optimizeSummary'),
         keepBtn: document.querySelector('#optimizeKeep'),
-        undoBtn: document.querySelector('#optimizeUndo')
+        undoBtn: document.querySelector('#optimizeUndo'),
+        moveAll: document.querySelector('#optimizeMoveAll')
     };
+
+    const MOVE_ALL_KEY = 'PlannerOptimizeMoveAll';
+    // Full re-layout (every building, town hall included) unless the player turned it off.
+    function moveAllEnabled() {
+        return dom.moveAll ? dom.moveAll.checked : true;
+    }
 
     let running = false;
     let lastCheck = { disconnected: new Set(), result: null };
@@ -37,7 +44,7 @@ window.PlannerApp = window.PlannerApp || {};
     }
 
     // Snapshot of the map as plain data, keyed by position in state.mapBuildings.
-    function buildInput() {
+    function buildInput(moveAll = moveAllEnabled()) {
         const byKey = new Map();
         const buildings = [];
         const streets = [];
@@ -60,7 +67,7 @@ window.PlannerApp = window.PlannerApp || {};
                 streetReq: b.streetReq || 0,
                 x: r.x,
                 y: r.y,
-                locked: b.meta.type === 'main_building'
+                locked: b.meta.type === 'main_building' && !moveAll
             });
         });
 
@@ -359,6 +366,7 @@ window.PlannerApp = window.PlannerApp || {};
         try {
             result = await optimizer.optimize(JSON.parse(JSON.stringify(input)), {
                 timeLimitMs: TIME_LIMIT_MS,
+                start: moveAllEnabled() ? 'scratch' : 'best',
                 onProgress: f => app.loading.step(Math.round(f * 100) + '%')
             });
         } catch (e) {
@@ -393,6 +401,12 @@ window.PlannerApp = window.PlannerApp || {};
 
     function bindRoadOptEvents() {
         if (dom.optimizeBtn) dom.optimizeBtn.addEventListener('click', optimizeRoads);
+        if (dom.moveAll) {
+            try { const v = localStorage.getItem(MOVE_ALL_KEY); if (v !== null) dom.moveAll.checked = v === '1'; } catch (e) { /* storage off */ }
+            dom.moveAll.addEventListener('change', () => {
+                try { localStorage.setItem(MOVE_ALL_KEY, dom.moveAll.checked ? '1' : '0'); } catch (e) { /* storage off */ }
+            });
+        }
         if (dom.badge) dom.badge.addEventListener('click', selectDisconnected);
         if (dom.keepBtn) dom.keepBtn.addEventListener('click', () => dom.modal.classList.add('hidden'));
         if (dom.undoBtn) dom.undoBtn.addEventListener('click', () => {
