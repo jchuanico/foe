@@ -1012,3 +1012,57 @@ button, .btn, .content input {
 .compare-list .era-change { opacity: 0.85; white-space: nowrap; }
 .compare-list .era-up .era-change { color: #66c440; }
 .compare-list .era-down .era-change { color: var(--danger-red, #ff4d4d); }
+/* --- Optimize roads --- */
+.road-check {
+    cursor: pointer;
+    font-weight: bold;
+    white-space: nowrap;
+}
+.road-check.hidden { display: none; }
+.opt-move-all { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.opt-move-all input { margin: 0; }
+.road-check.ok { color: #66c440; }
+.road-check.bad { color: #ff6b6b; }
+
+#optimizeSummary .opt-headline {
+    font-size: 16px;
+    font-weight: bold;
+    margin: 4px 0 10px;
+}
+#optimizeSummary .good { color: #66c440; }
+#optimizeSummary .bad { color: #ff6b6b; }
+
+.opt-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 8px;
+}
+.opt-table th, .opt-table td {
+    padding: 3px 6px;
+    text-align: right;
+    border-bottom: 1px solid #333;
+}
+.opt-table th:first-child, .opt-table td:first-child { text-align: left; }
+
+#optimizeSummary .opt-list {
+    background-color: #0006;
+    border-radius: 5px;
+    padding: 6px 10px;
+    margin-bottom: 6px;
+}
+#optimizeSummary .opt-list ul {
+    margin: 4px 0 0;
+    padding-left: 18px;
+    max-height: 160px;
+    overflow-y: auto;
+}
+#optimizeSummary .opt-note {
+    color: #aaa;
+    font-size: 12px;
+}
+.opt-actions {
+    display: flex;
+    gap: 6px;
+    justify-content: flex-end;
+    margin-top: 8px;
+}

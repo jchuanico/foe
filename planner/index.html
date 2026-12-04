@@ -105,6 +105,9 @@
                             </svg><span data-t="true">XPlan.Street.All</span></span>
                         <button id="removeStreets" class="btn" data-t="true">XPlan.Buttons.RemoveAll</button>
                         <button id="placeStreet" class="btn" data-t="true">XPlan.Buttons.Place</button>
+                        <button id="optimizeRoads" class="btn" data-t="true" data-t-title="XPlan.Optimize.ButtonTitle" title="">XPlan.Optimize.Button</button>
+                        <label class="btn opt-move-all" data-t-title="XPlan.Optimize.MoveAllTitle" title=""><input type="checkbox" id="optimizeMoveAll" checked> <span data-t="true">XPlan.Optimize.MoveAll</span></label>
+                        <span id="roadCheckBadge" class="btn road-check hidden"></span>
                     </div>
                     <div class="group" id="streetSizeGroup"></div>
                     <button id="reset" class="btn"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"
@@ -257,6 +260,19 @@
             <div id="compareTableWrap"></div>
         </div>
     </div>
+    <div id="optimizeModal" class="modal hidden">
+        <div class="modal-inner">
+            <div class="modal-header">
+                <h2 data-t="true">XPlan.Optimize.Title</h2>
+                <button class="btn modal-close">✕</button>
+            </div>
+            <div id="optimizeSummary"></div>
+            <div class="opt-actions">
+                <button id="optimizeKeep" class="btn btn-mid" data-t="true">XPlan.Optimize.Keep</button>
+                <button id="optimizeUndo" class="btn btn-mid" data-t="true">XPlan.Optimize.Undo</button>
+            </div>
+        </div>
+    </div>
     <div id="information" class="modal hidden">
         <div class="modal-inner">
             <div class="modal-header">
@@ -293,6 +309,10 @@
     <script src="era.js"></script>
     <script src="events.js"></script>
     <script src="compare.js"></script>
+    <script src="connectivity.js"></script>
+    <script src="optimizer.js"></script>
+    <script src="optimizer-stub.js"></script>
+    <script src="roadopt.js"></script>
     <script src="main.js"></script>
 </body>
 
