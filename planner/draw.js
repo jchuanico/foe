@@ -229,6 +229,8 @@ window.PlannerApp = window.PlannerApp || {};
             building.draw(ctx);
         }
 
+        if (app.drawRoadCheck) app.drawRoadCheck(ctx);
+
         if (state.dragCopy) {
             drawBuildingCopy(ctx, state.dragCopy.building, state.dragCopy.x, state.dragCopy.y, state.dragCopy.valid);
         }
@@ -268,6 +270,7 @@ window.PlannerApp = window.PlannerApp || {};
         }
 
         updateSelectionInfo();
+        if (app.updateRoadCheck) app.updateRoadCheck();
     }
 
     function getEraLabel(era) {
