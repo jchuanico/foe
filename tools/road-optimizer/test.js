@@ -102,6 +102,24 @@ const tests = {
         assert.ok(th.x !== 0 || th.y !== 0, 'town hall stayed in the corner');
     },
 
+    async 'leftover space goes to the far edge in one piece'() {
+        // 10x2 strip, town hall on the left, two 2x2 decorations: the 4 spare tiles
+        // should end up together at the right end.
+        const input = {
+            areas: [{ x: 0, y: 0, width: 10, length: 2 }],
+            buildings: [
+                { key: 'th', type: 'main_building', width: 2, height: 2, streetReq: 0, x: 0, y: 0 },
+                { key: 'd1', width: 2, height: 2, streetReq: 0, x: 2, y: 0 },
+                { key: 'd2', width: 2, height: 2, streetReq: 0, x: 6, y: 0 }
+            ],
+            streets: []
+        };
+        const res = await Opt.optimize(input, { timeLimitMs: 400, seed: 1 });
+        assert.deepStrictEqual(res.stats.emptyAfter.pockets, 1);
+        const xs = res.buildings.filter(b => b.key !== 'th').map(b => b.x).sort((a, b) => a - b);
+        assert.deepStrictEqual(xs, [2, 4]);
+    },
+
     async 'abort signal stops early'() {
         const input = {
             areas: [{ x: 0, y: 0, width: 30, length: 30 }],

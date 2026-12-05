@@ -22,6 +22,10 @@
  *             and the town hall too when it is sent with locked: false (it then tries its
  *             current spot and spots near the middle of the map). The current layout is
  *             only kept if every fresh layout leaves more buildings off the map.
+ *             packEmpty (default true): fill the city from the town hall outward and push
+ *             leftover empty tiles into one region at the outskirts. Cost adds
+ *             emptyWeight (1) x sum of (1 - distance from town hall) over empty tiles and
+ *             pocketWeight (4) per empty region beyond the first.
  *   result  = { buildings: [{key, x, y}], unplaced: [key], disconnected: [key], streets: [{x, y, size}],
  *               (disconnected: on the map but no road reaches them, e.g. a locked building walled in)
  *               stats: { roadTilesBefore, roadTilesAfter, unplacedBefore, iterations, start } }
@@ -38,7 +42,8 @@
  * clear a random window, re-insert the removed buildings greedily (direct placement
  * along existing roads, otherwise the shortest road extension that makes room), prune
  * every road tile nobody needs, and accept by the annealing rule.
- * Cost = road tiles + 1000 x area of buildings left unplaced or unconnected.
+ * Cost = road tiles + 1000 x area of buildings left unplaced or unconnected
+ *        + empty-space terms (see packEmpty).
  * Buildings are never rotated (FoE has no rotation).
  */
 (function (root, factory) {
@@ -112,7 +117,7 @@
             x: num(s.x) - minX, y: num(s.y) - minY, size: num(s.size) === 2 ? 2 : 1
         })).filter(s => !Number.isNaN(s.x) && !Number.isNaN(s.y));
 
-        return { W, H, ox: minX, oy: minY, base, buildings, th, streets };
+        return { W, H, ox: minX, oy: minY, base, buildings, th, streets, emptyWeight: 0, pocketWeight: 0 };
     }
 
     // ---------------------------------------------------------------- state
@@ -291,6 +296,87 @@
         return removed;
     }
 
+    // ---------------------------------------------------------------- distance from the town hall
+
+    // Walking distance (through unlocked tiles) from the town hall, scaled to 0..1.
+    // Cached per town hall spot. Used to keep empty space at the outskirts.
+    const distCache = new WeakMap();
+    function distMap(S) {
+        const P = S.P, th = P.th, tx = S.px[th.i], ty = S.py[th.i], key = tx + ',' + ty;
+        let byKey = distCache.get(P);
+        if (!byKey) { byKey = new Map(); distCache.set(P, byKey); }
+        if (byKey.has(key)) return byKey.get(key);
+        const n = P.W * P.H, d = new Int32Array(n).fill(-1), q = new Int32Array(n);
+        let h = 0, t = 0;
+        for (let y = ty; y < ty + th.h; y++) for (let x = tx; x < tx + th.w; x++) { const i = y * P.W + x; d[i] = 0; q[t++] = i; }
+        while (h < t) {
+            const i = q[h++], x = i % P.W, y = (i - x) / P.W;
+            for (let k = 0; k < 4; k++) {
+                const nx = x + DX[k], ny = y + DY[k];
+                if (!inBounds(P, nx, ny)) continue;
+                const j = ny * P.W + nx;
+                if (d[j] === -1 && P.base[j] !== LOCKED) { d[j] = d[i] + 1; q[t++] = j; }
+            }
+        }
+        let max = 1;
+        for (let i = 0; i < n; i++) if (d[i] > max) max = d[i];
+        const f = new Float32Array(n);
+        for (let i = 0; i < n; i++) f[i] = d[i] < 0 ? 1 : d[i] / max;
+        if (byKey.size > 64) byKey.clear();
+        byKey.set(key, f);
+        return f;
+    }
+
+    // Empty-space measures: inner = sum over empty tiles of (1 - distance), so empty tiles
+    // near the town hall cost most; pockets = number of separate empty regions.
+    function emptyStats(S) {
+        const P = S.P, g = S.grid, n = P.W * P.H, f = distMap(S);
+        let inner = 0, tiles = 0, pockets = 0;
+        const seen = new Uint8Array(n), q = new Int32Array(n);
+        for (let i = 0; i < n; i++) {
+            if (g[i] !== FREE) continue;
+            tiles++; inner += 1 - f[i];
+            if (seen[i]) continue;
+            pockets++;
+            let h = 0, t = 0; q[t++] = i; seen[i] = 1;
+            while (h < t) {
+                const j = q[h++], x = j % P.W, y = (j - x) / P.W;
+                for (let k = 0; k < 4; k++) {
+                    const nx = x + DX[k], ny = y + DY[k];
+                    if (!inBounds(P, nx, ny)) continue;
+                    const m = ny * P.W + nx;
+                    if (!seen[m] && g[m] === FREE) { seen[m] = 1; q[t++] = m; }
+                }
+            }
+        }
+        return { tiles, inner, pockets };
+    }
+
+    function scatteredHoles(S) {
+        const P = S.P, g = S.grid, n = P.W * P.H;
+        const label = new Int32Array(n).fill(-1), q = new Int32Array(n), sizes = [], all = [];
+        for (let i = 0; i < n; i++) {
+            if (g[i] !== FREE) continue;
+            all.push(i);
+            if (label[i] !== -1) continue;
+            const id = sizes.length;
+            let h = 0, t = 0; q[t++] = i; label[i] = id;
+            while (h < t) {
+                const j = q[h++], x = j % P.W, y = (j - x) / P.W;
+                for (let k = 0; k < 4; k++) {
+                    const nx = x + DX[k], ny = y + DY[k];
+                    if (!inBounds(P, nx, ny)) continue;
+                    const m = ny * P.W + nx;
+                    if (label[m] === -1 && g[m] === FREE) { label[m] = id; q[t++] = m; }
+                }
+            }
+            sizes.push(t);
+        }
+        let big = 0;
+        for (let k = 1; k < sizes.length; k++) if (sizes[k] > sizes[big]) big = k;
+        return { all, scattered: all.filter(i => label[i] !== big) };
+    }
+
     // ---------------------------------------------------------------- cost
 
     function roadTiles(S) {
@@ -300,13 +386,16 @@
     }
 
     function evaluate(S) {
-        const R = reach(S);
+        const R = reach(S), P = S.P;
         let unmet = 0, unmetCount = 0;
-        for (const b of S.P.buildings) {
+        for (const b of P.buildings) {
             if (!isConnected(S, R, b)) { unmet += b.area; unmetCount++; }
         }
         const roads = roadTiles(S);
-        return { cost: roads + UNMET_PENALTY * unmet, roads, unmet, unmetCount };
+        const e = emptyStats(S);
+        const cost = roads + UNMET_PENALTY * unmet
+            + P.emptyWeight * e.inner + P.pocketWeight * Math.max(0, e.pockets - 1);
+        return { cost, roads, unmet, unmetCount, empty: e };
     }
 
     // ---------------------------------------------------------------- scoring
@@ -324,7 +413,12 @@
         };
         for (let xx = x; xx < x + w; xx++) { t(xx, y - 1); t(xx, y + h); }
         for (let yy = y; yy < y + h; yy++) { t(x - 1, yy); t(x + w, yy); }
-        return wall - prm.roadWeight * road + prm.noise * prm.rng();
+        let near = 0;
+        if (prm.centerWeight) {
+            const f = distMap(S), cx = Math.min(P.W - 1, x + (w >> 1)), cy = Math.min(P.H - 1, y + (h >> 1));
+            near = prm.centerWeight * (w + h) * f[cy * P.W + cx];
+        }
+        return wall - prm.roadWeight * road - near + prm.noise * prm.rng();
     }
 
     // ---------------------------------------------------------------- insertion
@@ -352,7 +446,7 @@
         for (let y = 0; y + b.h <= P.H; y++) {
             for (let x = 0; x + b.w <= P.W; x++) {
                 if (!psFree(P, ps, x, y, b.w, b.h)) continue;
-                const s = scoreRect(S, x, y, b.w, b.h, { roadWeight: prm.roadWeight * 2, noise: prm.noise, rng: prm.rng });
+                const s = scoreRect(S, x, y, b.w, b.h, { roadWeight: prm.roadWeight * 2, noise: prm.noise, rng: prm.rng, centerWeight: prm.centerWeight });
                 if (s > bestScore) { bestScore = s; best = { x, y }; }
             }
         }
@@ -607,7 +701,8 @@
             if (b.x0 !== null && b.y0 !== null && rectIsFree(S, b.x0, b.y0, b.w, b.h)) placeBuilding(S, b, b.x0, b.y0);
             else if (!b.locked) pending.push(b);
         }
-        const before = { roads: roadTiles(S), unmetCount: evaluate(S).unmetCount };
+        const ev0 = evaluate(S);
+        const before = { roads: ev0.roads, unmetCount: ev0.unmetCount, empty: ev0.empty };
         pending.push(...cleanup(S));
         insertAll(S, pending.concat(P.buildings.filter(b => b.locked)), prm);
         prune(S, prm);
@@ -648,14 +743,58 @@
         return S;
     }
 
+    // ---------------------------------------------------------------- compaction
+
+    // Move buildings, farthest from the town hall first, into spots nearer it (along
+    // roads that already exist) whenever that lowers the cost. Fills inner holes and
+    // pushes empty space outward. Returns the improved cost.
+    function compact(S, prm, cost, stopped) {
+        const P = S.P, f = distMap(S);
+        const strong = { rng: prm.rng, roadWeight: prm.roadWeight, noise: 0.05, centerWeight: 3 };
+        const order = P.buildings
+            .filter(b => S.placed[b.i] && !b.locked && !b.isTH)
+            .map(b => [f[(S.py[b.i] + (b.h >> 1)) * P.W + S.px[b.i] + (b.w >> 1)], b])
+            .sort((a, b) => b[0] - a[0]).map(p => p[1]);
+        for (const b of order) {
+            if (stopped && stopped()) break;
+            const ox = S.px[b.i], oy = S.py[b.i];
+            removeBuilding(S, b);
+            const ps = prefix(S);
+            const spot = b.req === 0 ? noRoadPlacement(S, b, ps, strong) : directPlacement(S, b, reach(S), ps, strong);
+            if (spot && (spot.x !== ox || spot.y !== oy)) {
+                placeBuilding(S, b, spot.x, spot.y);
+                const c = evaluate(S).cost;
+                if (c < cost - 1e-9) { cost = c; continue; }
+                removeBuilding(S, b);
+            }
+            placeBuilding(S, b, ox, oy);
+        }
+        return cost;
+    }
+
     // ---------------------------------------------------------------- ruin and recreate
 
     function ruin(S, prm) {
         const P = S.P, rng = prm.rng, W = P.W;
         // centre on a random placed building or road tile
         let cx, cy;
+        if (P.emptyWeight && rng() < 0.5) {
+            // centre on a scattered hole: an empty tile outside the largest empty region,
+            // or else the nearer of two random empty tiles
+            const holes = scatteredHoles(S);
+            let a = -1;
+            if (holes.scattered.length) a = holes.scattered[Math.floor(rng() * holes.scattered.length)];
+            else if (holes.all.length) {
+                const f = distMap(S);
+                a = holes.all[Math.floor(rng() * holes.all.length)];
+                const b2 = holes.all[Math.floor(rng() * holes.all.length)];
+                if (f[b2] < f[a]) a = b2;
+            }
+            if (a >= 0) { cx = a % W; cy = (a - cx) / W; }
+        }
         const movable = P.buildings.filter(b => S.placed[b.i] && !b.locked && !b.isTH);
-        if (movable.length && rng() < 0.6) {
+        if (cx !== undefined) { /* centred on an empty tile */ }
+        else if (movable.length && rng() < 0.6) {
             const b = movable[Math.floor(rng() * movable.length)];
             cx = S.px[b.i] + (b.w >> 1); cy = S.py[b.i] + (b.h >> 1);
         } else {
@@ -704,6 +843,8 @@
         }
         const ev = evaluate(S);
         out.stats = Object.assign({
+            emptyBefore: before.empty,
+            emptyAfter: ev.empty,
             roadTilesBefore: before.roads,
             unplacedBefore: before.unmetCount,
             roadTilesAfter: ev.roads,
@@ -721,6 +862,10 @@
         const rng = mulberry32(options.seed ?? (Date.now() & 0x7fffffff));
         const startMode = options.start || 'best';
         const P = buildProblem(input);
+        if (options.packEmpty !== false) {
+            P.emptyWeight = options.emptyWeight ?? 1;
+            P.pocketWeight = options.pocketWeight ?? 4;
+        }
         const t0 = Date.now();
         const elapsed = () => Date.now() - t0;
         const stopped = () => (signal && signal.aborted) || elapsed() >= timeLimit;
@@ -731,7 +876,8 @@
             noise: 0.2 + rng() * 0.8,
             orderNoise: 0.4,
             evictCost: 2 + Math.floor(rng() * 6),
-            maxRuin: 6 + Math.floor(rng() * 8)
+            maxRuin: 6 + Math.floor(rng() * 8),
+            centerWeight: P.emptyWeight ? 0.3 + rng() * 1.2 : 0
         });
 
         // start layouts
@@ -776,6 +922,14 @@
                 curS = cand; curCost = c; accepted++;
                 if (c < bestCost) { bestS = cand; bestCost = c; }
             }
+            if (P.emptyWeight && iterations % 150 === 0) {
+                const cs = curS.clone();
+                const c2 = compact(cs, prm, curCost, stopped);
+                if (c2 < curCost) {
+                    curS = cs; curCost = c2;
+                    if (c2 < bestCost) { bestS = cs; bestCost = c2; }
+                }
+            }
             if (Date.now() - lastYield > 40) {
                 onProgress(Math.min(0.99, frac));
                 await tick();
@@ -785,6 +939,11 @@
 
         const final = bestS.clone();
         prune(final, mkPrm());
+        if (P.emptyWeight) {
+            const fc = compact(final, mkPrm(), evaluate(final).cost);
+            prune(final, mkPrm());
+            compact(final, mkPrm(), Math.min(fc, evaluate(final).cost));
+        }
         const S = evaluate(final).cost <= bestCost ? final : bestS;
         onProgress(1);
         return toResult(S, P, before, { iterations, accepted, start: start.from, elapsedMs: elapsed() });

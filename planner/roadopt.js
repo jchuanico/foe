@@ -22,8 +22,55 @@ window.PlannerApp = window.PlannerApp || {};
         summary: document.querySelector('#optimizeSummary'),
         keepBtn: document.querySelector('#optimizeKeep'),
         undoBtn: document.querySelector('#optimizeUndo'),
-        moveAll: document.querySelector('#optimizeMoveAll')
+        moveAll: document.querySelector('#optimizeMoveAll'),
+        noRoadBtn: document.querySelector('#noRoadSelection')
     };
+
+    // --- "no road" mark ----------------------------------------------------
+
+    function needsRoad(b) {
+        return !isStreet(b) && (b.streetReq || 0) > 0;
+    }
+
+    // Toggle the mark on the selected buildings that would need a road: set it on all of
+    // them, or clear it if every one already has it.
+    function toggleNoRoad() {
+        const sel = (state.selectedBuildings || []).filter(needsRoad);
+        if (!sel.length) {
+            app.notify({ level: 'info', title: t('XPlan.NoRoad.Title', 'No road'), message: t('XPlan.NoRoad.SelectFirst', 'Select the buildings to keep off the road first (for example a barracks or a rogue hut).') });
+            return;
+        }
+        const clear = sel.every(b => b.data.noRoad);
+        app.pushSnapshot();
+        for (const b of sel) {
+            if (clear) delete b.data.noRoad; else b.data.noRoad = true;
+        }
+        updateRoadCheck();
+        app.redrawMap();
+        app.autoSave();
+        app.notify({
+            level: 'info',
+            title: t('XPlan.NoRoad.Title', 'No road'),
+            message: fmt(clear ? t('XPlan.NoRoad.Cleared', '{0} building(s) need a road again.') : t('XPlan.NoRoad.Set', '{0} building(s) will stay off the road. The town hall check and the optimizer leave them unconnected.'), sel.length)
+        });
+    }
+
+    function drawNoRoadMarks(ctx) {
+        ctx.save();
+        ctx.strokeStyle = '#ffd54a';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([3, 5]);
+        ctx.fillStyle = '#ffd54a';
+        ctx.font = 'bold 16px Arial';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'top';
+        for (const b of state.mapBuildings) {
+            if (!b.data || !b.data.noRoad || !needsRoad(b)) continue;
+            ctx.strokeRect(b.x + 3, b.y + 3, b.width - 6, b.height - 6);
+            ctx.fillText('\u2298', b.x + b.width - 5, b.y + 4); // circled slash: no road
+        }
+        ctx.restore();
+    }
 
     const MOVE_ALL_KEY = 'PlannerOptimizeMoveAll';
     // Full re-layout (every building, town hall included) unless the player turned it off.
@@ -64,7 +111,8 @@ window.PlannerApp = window.PlannerApp || {};
                 type: b.meta.type,
                 width: r.w,
                 height: r.h,
-                streetReq: b.streetReq || 0,
+                // marked "no road" by the player (e.g. a barracks kept off the road on purpose)
+                streetReq: b.data.noRoad ? 0 : (b.streetReq || 0),
                 x: r.x,
                 y: r.y,
                 locked: b.meta.type === 'main_building' && !moveAll
@@ -122,6 +170,7 @@ window.PlannerApp = window.PlannerApp || {};
     }
 
     function drawRoadCheck(ctx) {
+        drawNoRoadMarks(ctx);
         if (!lastCheck.disconnected.size) return;
         ctx.save();
         ctx.strokeStyle = '#ff3b3b';
@@ -401,6 +450,7 @@ window.PlannerApp = window.PlannerApp || {};
 
     function bindRoadOptEvents() {
         if (dom.optimizeBtn) dom.optimizeBtn.addEventListener('click', optimizeRoads);
+        if (dom.noRoadBtn) dom.noRoadBtn.addEventListener('click', toggleNoRoad);
         if (dom.moveAll) {
             try { const v = localStorage.getItem(MOVE_ALL_KEY); if (v !== null) dom.moveAll.checked = v === '1'; } catch (e) { /* storage off */ }
             dom.moveAll.addEventListener('change', () => {
@@ -418,6 +468,7 @@ window.PlannerApp = window.PlannerApp || {};
     app.updateRoadCheck = updateRoadCheck;
     app.drawRoadCheck = drawRoadCheck;
     app.optimizeRoads = optimizeRoads;
+    app.toggleNoRoad = toggleNoRoad;
     app.buildRoadInput = buildInput;
     app.bindRoadOptEvents = bindRoadOptEvents;
 })(window.PlannerApp);
