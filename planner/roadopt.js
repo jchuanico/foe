@@ -11,12 +11,14 @@ window.PlannerApp = window.PlannerApp || {};
     const state = app.state;
     const SIZE = 30;
     const TIME_LIMIT_MS = 20000;
+    const REBUILD_TIME_LIMIT_MS = 30000;
 
     const t = (k, f) => app.t(k, f);
     const fmt = (s, ...args) => args.reduce((acc, v, i) => acc.split('{' + i + '}').join(String(v)), s);
 
     const dom = {
         optimizeBtn: document.querySelector('#optimizeRoads'),
+        rebuildBtn: document.querySelector('#rebuildAroundTownHall'),
         badge: document.querySelector('#roadCheckBadge'),
         modal: document.querySelector('#optimizeModal'),
         summary: document.querySelector('#optimizeSummary'),
@@ -391,7 +393,9 @@ window.PlannerApp = window.PlannerApp || {};
         };
     }
 
-    async function optimizeRoads() {
+    // rebuild: start from an empty map with the town hall kept exactly where it is.
+    async function optimizeRoads(opts = {}) {
+        const rebuild = !!(opts && opts.rebuild);
         if (running) return;
         const optimizer = window.FoeRoadOptimizer;
         if (!optimizer || !window.FoeRoadConnectivity) {
@@ -399,7 +403,7 @@ window.PlannerApp = window.PlannerApp || {};
             return;
         }
 
-        const { input, byKey } = buildInput();
+        const { input, byKey } = buildInput(rebuild ? false : moveAllEnabled());
         if (!input.buildings.some(b => b.type === 'main_building')) {
             app.notify({ level: 'warn', title: t('XPlan.Optimize.Title', 'Optimize roads'), message: t('XPlan.RoadCheck.NoTownHallTitle', 'Roads only count when they connect to the town hall, and there is none on the map.') });
             return;
@@ -410,12 +414,13 @@ window.PlannerApp = window.PlannerApp || {};
 
         running = true;
         if (dom.optimizeBtn) dom.optimizeBtn.disabled = true;
-        app.loading.show(t('XPlan.Optimize.Running', 'Optimizing roads…'));
+        if (dom.rebuildBtn) dom.rebuildBtn.disabled = true;
+        app.loading.show(rebuild ? t('XPlan.Rebuild.Running', 'Rebuilding the city around the town hall…') : t('XPlan.Optimize.Running', 'Optimizing roads…'));
         let result;
         try {
             result = await optimizer.optimize(JSON.parse(JSON.stringify(input)), {
-                timeLimitMs: TIME_LIMIT_MS,
-                start: moveAllEnabled() ? 'scratch' : 'best',
+                timeLimitMs: rebuild ? REBUILD_TIME_LIMIT_MS : TIME_LIMIT_MS,
+                start: rebuild ? 'empty' : (moveAllEnabled() ? 'scratch' : 'best'),
                 onProgress: f => app.loading.step(Math.round(f * 100) + '%')
             });
         } catch (e) {
@@ -426,6 +431,7 @@ window.PlannerApp = window.PlannerApp || {};
         } finally {
             running = false;
             if (dom.optimizeBtn) dom.optimizeBtn.disabled = false;
+            if (dom.rebuildBtn) dom.rebuildBtn.disabled = false;
         }
         app.loading.hide();
 
@@ -449,7 +455,8 @@ window.PlannerApp = window.PlannerApp || {};
     }
 
     function bindRoadOptEvents() {
-        if (dom.optimizeBtn) dom.optimizeBtn.addEventListener('click', optimizeRoads);
+        if (dom.optimizeBtn) dom.optimizeBtn.addEventListener('click', () => optimizeRoads());
+        if (dom.rebuildBtn) dom.rebuildBtn.addEventListener('click', () => optimizeRoads({ rebuild: true }));
         if (dom.noRoadBtn) dom.noRoadBtn.addEventListener('click', toggleNoRoad);
         if (dom.moveAll) {
             try { const v = localStorage.getItem(MOVE_ALL_KEY); if (v !== null) dom.moveAll.checked = v === '1'; } catch (e) { /* storage off */ }

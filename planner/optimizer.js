@@ -22,6 +22,8 @@
  *             and the town hall too when it is sent with locked: false (it then tries its
  *             current spot and spots near the middle of the map). The current layout is
  *             only kept if every fresh layout leaves more buildings off the map.
+ *             start 'empty' rebuilds from an empty map around the town hall (and any locked
+ *             buildings) and never keeps the current layout, even if it fits more.
  *             packEmpty (default true): fill the city from the town hall outward and push
  *             leftover empty tiles into one region at the outskirts. Cost adds
  *             emptyWeight (1) x sum of (1 - distance from town hall) over empty tiles and
@@ -861,6 +863,7 @@
         const onProgress = typeof options.onProgress === 'function' ? options.onProgress : () => {};
         const rng = mulberry32(options.seed ?? (Date.now() & 0x7fffffff));
         const startMode = options.start || 'best';
+        if (!['best', 'current', 'scratch', 'empty'].includes(startMode)) throw new Error('Unknown start mode: ' + startMode);
         const P = buildProblem(input);
         if (options.packEmpty !== false) {
             P.emptyWeight = options.emptyWeight ?? 1;
@@ -884,15 +887,17 @@
         const cur = currentLayout(P, mkPrm());
         const before = cur.before;
         const curEv = evaluate(cur.S);
-        let start = { S: cur.S, ev: curEv, from: 'current' };
+        // 'empty' rebuilds from an empty map and never falls back to the current layout
+        const fresh = startMode === 'scratch' || startMode === 'empty';
+        let start = startMode === 'empty' ? null : { S: cur.S, ev: curEv, from: 'current' };
         if (startMode !== 'current') {
-            const tries = startMode === 'scratch' ? 8 : 3;
-            const budget = timeLimit * (startMode === 'scratch' ? 0.35 : 0.2);
-            for (let k = 0; k < tries && !stopped() && (k < 2 || elapsed() < budget); k++) {
+            const tries = fresh ? 8 : 3;
+            const budget = timeLimit * (fresh ? 0.35 : 0.2);
+            for (let k = 0; k < tries && (!start || (!stopped() && (k < 2 || elapsed() < budget))); k++) {
                 const S = scratchLayout(P, mkPrm(), k);
                 const ev = evaluate(S);
                 // a full re-layout ignores the current layout unless every fresh one leaves more buildings out
-                const better = startMode === 'scratch'
+                const better = !start ? true : startMode === 'scratch'
                     ? (start.from === 'current' ? ev.unmet <= curEv.unmet : ev.cost < start.ev.cost)
                     : ev.cost < start.ev.cost;
                 if (better) start = { S, ev, from: 'scratch' };

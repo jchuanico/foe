@@ -120,6 +120,28 @@ const tests = {
         assert.deepStrictEqual(xs, [2, 4]);
     },
 
+    async 'empty start rebuilds around a fixed town hall'() {
+        // a valid current layout exists, but 'empty' must ignore it and keep the town hall
+        const input = {
+            areas: [{ x: 0, y: 0, width: 16, length: 16 }],
+            buildings: [{ key: 'th', type: 'main_building', width: 4, height: 4, streetReq: 0, x: 6, y: 6 }],
+            streets: []
+        };
+        for (let i = 0; i < 5; i++) input.buildings.push({ key: 'h' + i, width: 2, height: 2, streetReq: 1, x: 2 * i, y: 0 });
+        for (let x = 0; x < 16; x++) input.streets.push({ x, y: 2, size: 1 });
+        for (let y = 3; y < 6; y++) input.streets.push({ x: 7, y, size: 1 });
+        input.buildings.push({ key: 'bar', width: 3, height: 3, streetReq: 0, x: 0, y: 13 });
+        assert.ok(Opt.check(input).ok);
+        const res = await Opt.optimize(input, { timeLimitMs: 600, seed: 2, start: 'empty' });
+        assert.strictEqual(res.stats.start, 'scratch');
+        const th = res.buildings.find(b => b.key === 'th');
+        assert.deepStrictEqual([th.x, th.y], [6, 6]);
+        const chk = Opt.check(apply(input, res));
+        assert.ok(chk.ok, JSON.stringify(chk));
+        assert.deepStrictEqual(res.unplaced, []);
+        assert.ok(chk.roadTiles < 19, 'roads ' + chk.roadTiles);
+    },
+
     async 'abort signal stops early'() {
         const input = {
             areas: [{ x: 0, y: 0, width: 30, length: 30 }],
