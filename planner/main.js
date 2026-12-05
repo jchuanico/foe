@@ -525,6 +525,7 @@ window.PlannerApp = window.PlannerApp || {};
             cityentity_id: building.meta.id,
             era: building.data ? building.data.era : undefined,
             custom: !!building.custom,
+            noRoad: !!(building.data && building.data.noRoad),
             stored: !!stored,
             deleted: !!deleted
         });
@@ -599,6 +600,7 @@ window.PlannerApp = window.PlannerApp || {};
                 y: row.y,
                 era: parsed.era,
                 custom: !!parsed.custom,
+                noRoad: !!parsed.noRoad,
                 stored: !!parsed.stored,
                 deleted: !!parsed.deleted
             };
@@ -729,9 +731,9 @@ window.PlannerApp = window.PlannerApp || {};
             cityData: state.cityData,
             mapData: state.mapData,
             currentEra: state.currentEra,
-            mapBuildings: state.mapBuildings.map(b => ({ metaId: b.meta.id, x: b.data.x, y: b.data.y, era: b.data.era, custom: !!b.custom })),
-            storedBuildings: state.storedBuildings.map(b => ({ metaId: b.meta.id, x: b.data.x, y: b.data.y, era: b.data.era, custom: !!b.custom })),
-            deletedBuildings: (state.deletedBuildings || []).map(b => ({ metaId: b.meta.id, x: b.data.x, y: b.data.y, era: b.data.era, custom: !!b.custom })),
+            mapBuildings: state.mapBuildings.map(b => ({ metaId: b.meta.id, x: b.data.x, y: b.data.y, era: b.data.era, custom: !!b.custom, noRoad: !!b.data.noRoad })),
+            storedBuildings: state.storedBuildings.map(b => ({ metaId: b.meta.id, x: b.data.x, y: b.data.y, era: b.data.era, custom: !!b.custom, noRoad: !!b.data.noRoad })),
+            deletedBuildings: (state.deletedBuildings || []).map(b => ({ metaId: b.meta.id, x: b.data.x, y: b.data.y, era: b.data.era, custom: !!b.custom, noRoad: !!b.data.noRoad })),
             camX: state.camX, camY: state.camY, zoomScale: state.zoomScale,
             rotated: !!state.rotated
         };
@@ -935,6 +937,7 @@ window.PlannerApp = window.PlannerApp || {};
                 y: entry.y ?? (entry.data ? entry.data.y : 0) ?? 0,
                 era: entry.era ?? (entry.data ? entry.data.era : undefined) ?? state.currentEra ?? null,
                 custom: !!(entry.custom ?? (entry.data ? entry.data.custom : false)),
+                noRoad: !!(entry.noRoad ?? (entry.data ? entry.data.noRoad : false)),
             };
             return createRotatedBuilding(data, meta);
         }).filter(Boolean);
@@ -999,7 +1002,8 @@ window.PlannerApp = window.PlannerApp || {};
                 x: b.data.x,
                 y: b.data.y,
                 era: b.data.era,
-                custom: !!b.custom
+                custom: !!b.custom,
+                noRoad: !!b.data.noRoad
             })),
             storedBuildings: state.storedBuildings.map(b => ({
                 id: b.data.id,
@@ -1007,7 +1011,8 @@ window.PlannerApp = window.PlannerApp || {};
                 x: b.data.x,
                 y: b.data.y,
                 era: b.data.era,
-                custom: !!b.custom
+                custom: !!b.custom,
+                noRoad: !!b.data.noRoad
             })),
             deletedBuildings: (state.deletedBuildings || []).map(b => ({
                 id: b.data.id,
@@ -1015,7 +1020,8 @@ window.PlannerApp = window.PlannerApp || {};
                 x: b.data.x,
                 y: b.data.y,
                 era: b.data.era,
-                custom: !!b.custom
+                custom: !!b.custom,
+                noRoad: !!b.data.noRoad
             })),
             rotated: !!state.rotated
         };
