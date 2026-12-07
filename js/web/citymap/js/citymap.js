@@ -359,7 +359,7 @@ let CityMap = {
 				.append($(`<div class="viewmode-switcher flex gap itemscenter"><span class="btn btn-mid">${FH.t('Boxes.CityMap.ViewModeChange')}</span><b class="viewmode-name"></b></div>`))
 				.append($('<div class="btn-group" />')
 					.append($('<button class="btn btn-mid ml-auto" />').attr({ id: 'copy-meta-infos', onclick: 'CityMap.copyMetaInfos()' }).text(FH.t('Boxes.CityMap.CopyMetaInfos')))
-					.append($(`<a id="open-planner" class="btn btn-mid ml-auto" href="${FH.extUrl}planner/index.html" target="_blank" onclick="CityMap.openPlanner()" />`).text(FH.t('Boxes.CityMap.SendToPlanner')))
+					.append($(`<button id="open-planner" type="button" class="btn btn-mid ml-auto" onclick="CityMap.openPlanner()" />`).text(FH.t('Boxes.CityMap.SendToPlanner')))
 				);
 		}
 		oB.append(wrapper);
@@ -1609,11 +1609,20 @@ let CityMap = {
 			}
 		}
 
+		// The background opens the planner tab itself, with the extension's current ID
 		FH.Main.sendExtMessage({
-			type: 'storeData',
-			key: 'foe_planner_pending',
-			data: data
-		}).catch(err => console.error('openPlanner: failed to hand off data', err));
+			type: 'openPlanner',
+			data: data,
+			timeout: 10000 // the service worker may need to wake up first
+		}).catch(err => {
+			console.error('openPlanner: extension not reachable', err);
+			FH.HTML.ShowToastMsg({
+				head: FH.t('Boxes.CityMap.PlannerUnreachableHead'),
+				text: FH.t('Boxes.CityMap.PlannerUnreachableBody'),
+				type: 'error',
+				hideAfter: 12000,
+			});
+		});
 	},
 
 
