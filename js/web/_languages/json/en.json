@@ -283,6 +283,8 @@
   "Boxes.CityMap.residential": "Residential",
   "Boxes.CityMap.roadless": "Roadless buildings",
   "Boxes.CityMap.SendToPlanner": "Send to planner",
+  "Boxes.CityMap.PlannerUnreachableHead": "Can't reach Forge Hammer",
+  "Boxes.CityMap.PlannerUnreachableBody": "The extension was reloaded, updated or turned off after this game tab opened. Check it is on at chrome://extensions, then refresh the game (F5) and try again.",
   "Boxes.CityMap.SetBuildings": "Set buildings",
   "Boxes.CityMap.ShowAscendableBuildings": "Ascendable buildings",
   "Boxes.CityMap.ShowDecayedBuildings": "Decayed buildings",

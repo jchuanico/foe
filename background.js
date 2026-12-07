@@ -943,6 +943,24 @@ plannerDB.version(1).stores({
 				return APIsuccess(true);
 			}
 
+			case 'openPlanner': { // type
+				// Opened from here, not by a link on the game page: the link carried the extension ID
+				// the game tab was loaded with, and Chrome blocks it (ERR_BLOCKED_BY_CLIENT) once that
+				// ID is stale (extension reloaded from another folder, turned off, or removed).
+				if (!isInternalSender(sender) && !isTrustedGameOrigin(sender)) return APIerror('openPlanner: not permitted for external senders');
+				if (request.data !== undefined) {
+					await browser.storage.local.set({ foe_planner_pending: request.data });
+				}
+				const opts = { url: browser.runtime.getURL('planner/index.html') };
+				if (sender.tab) {
+					opts.index = sender.tab.index + 1;
+					opts.openerTabId = sender.tab.id;
+					opts.windowId = sender.tab.windowId;
+				}
+				await browser.tabs.create(opts);
+				return APIsuccess(true);
+			}
+
 			case 'showNotification': { // type
 				if (!isInternalSender(sender)) return APIerror('showNotification: not permitted for external senders');
 				try {

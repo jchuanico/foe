@@ -282,6 +282,8 @@
   "Boxes.CityMap.residential": "Wohngebäude",
   "Boxes.CityMap.roadless": "Gebäude ohne Straße",
   "Boxes.CityMap.SendToPlanner": "An Stadtplaner schicken",
+  "Boxes.CityMap.PlannerUnreachableHead": "Forge Hammer nicht erreichbar",
+  "Boxes.CityMap.PlannerUnreachableBody": "Die Erweiterung wurde neu geladen, aktualisiert oder ausgeschaltet, nachdem dieser Spiel-Tab geöffnet wurde. Prüfe unter chrome://extensions, dass sie an ist, lade das Spiel neu (F5) und versuche es erneut.",
   "Boxes.CityMap.SetBuildings": "Set-Gebäude",
   "Boxes.CityMap.ShowAscendableBuildings": "Verbesserbare Gebäude",
   "Boxes.CityMap.ShowDecayedBuildings": "Abgelaufene Gebäude",
